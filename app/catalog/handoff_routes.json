@@ -1,0 +1,32 @@
+{
+  "_doc": [
+    "A kézfogás útválasztása (app/handoff.py) — ADAT, nem kód: forrás-kategória × a túloldal képessége → a megjelenítések sorrendje (létra).",
+    "A kategória a formátum-katalógusé (app/catalog/formats.py: document, presentation, image…); a 'kinds' felülírja vagy kiegészíti.",
+    "Egy megjelenítés akkor jöhet szóba, ha a túloldal tudja minden 'needs'-ét, és a 'uses' megjelenítés-fajta elkészült (lapképek, PDF, kép, eredeti).",
+    "Új él = új sor (új kategória, új megjelenítés vagy új sorrend). Ahol a létra csak 'original', ott a napló 'missing_edge'-et ír: ez a Faber-kérelem alapja.",
+    "F1 bővíti: video (MP4/H.264), a feltétel-mód és az élő csatorna (távirányító)."
+  ],
+  "kinds": {
+    "deckcraft": "presentation",
+    "pcraft": "image",
+    "vectorcraft": "vector",
+    "designcraft": "document"
+  },
+  "renditions": {
+    "slides":     {"needs": ["js"],         "uses": "pages",    "label": "Slides"},
+    "pdf_inline": {"needs": ["pdf_inline"], "uses": "pdf",      "label": "PDF"},
+    "pages":      {"needs": [],             "uses": "pages",    "label": "Pages as pictures"},
+    "pdf_link":   {"needs": [],             "uses": "pdf",      "label": "Open the PDF"},
+    "image":      {"needs": [],             "uses": "image",    "label": "Picture"},
+    "original":   {"needs": [],             "uses": "original", "label": "Original file"}
+  },
+  "routes": {
+    "presentation": ["slides", "pdf_inline", "pages", "pdf_link", "original"],
+    "document":     ["pdf_inline", "pages", "pdf_link", "original"],
+    "spreadsheet":  ["pdf_inline", "pages", "pdf_link", "original"],
+    "image":        ["image", "original"],
+    "vector":       ["image", "original"],
+    "video":        ["original"],
+    "*":            ["original"]
+  }
+}

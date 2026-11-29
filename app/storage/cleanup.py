@@ -23,6 +23,10 @@ async def cleanup_loop():
                 removed += _sweep(root, 86400 if guest else ttl, await _shared_keep(root))   # vendég: 1 nap
             if removed:
                 log.info("Cleanup: removed %d files", removed)
+            from app import handoff          # a lejárt kézfogások megjelenítései (a napló marad)
+            gone = await handoff.sweep()
+            if gone:
+                log.info("Cleanup: removed %d ended handoffs", gone)
         except asyncio.CancelledError:
             raise
         except Exception:
