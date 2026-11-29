@@ -55,3 +55,4 @@ py7zr>=0.21                # 7z tartalék, ha nincs 7z CLI
 paramiko>=3.4               # SFTP import/export (app/connectors)
 faster-whisper>=1.1,<2       # időbélyeges átirat a saját felvételhez (Whisper large-v3-turbo, CPU, int8; MIT) — app/tools/transcript.py
 requests>=2.31                # a faster-whisper importálja, de nem deklarálja
+segno>=1.6,<2                # QR-kód a kézfogáshoz (app/handoff.py) — tiszta Python, BSD-3, függőség nélkül

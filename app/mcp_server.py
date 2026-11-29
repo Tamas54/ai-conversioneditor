@@ -531,9 +531,16 @@ async def files(
       NEW VERSION of (edited elsewhere, e.g. in Word) — it then sits in that file's version history, and
       files(action="compare") / history(action="branches") link the two. The link works once, for 30 minutes, into
       this person's workspace — don't show it to anyone else.
+    action="handoff": SHOW file_id on another screen (a lecture-room PC, a TV, someone's phone) with nothing installed
+      there — returns a short address (url) and a 6-character code (code_pretty) + a QR (qr_url). The other screen opens
+      the address and types the code; it gets the version it can show (slides, PDF, pages as pictures, a picture — or
+      the original to download). Works for 2 hours. Give the person the url and the code. query=<code> → how it went:
+      who opened it (system · browser), what it got, how fast the first picture came.
     """
     if action == "upload_link":
         return await _upload_link(title, file_id)
+    if action == "handoff":
+        return await _handoff(file_id, query)
     if action in ("list", "find", "search"):
         import datetime
         from app.routes.dashboard import api_files
@@ -581,7 +588,7 @@ async def files(
             raise ValueError("Give other_file_id — this file wasn't made from another one.")
         return await cmp.compare(other, file_id) if not other_file_id else await cmp.compare(file_id, other_file_id)
     if action != "new":
-        raise ValueError('action: "list", "new", "preview", "compare", "share", "share_link", "choose" or "upload_link"')
+        raise ValueError('action: "list", "new", "preview", "compare", "share", "share_link", "choose", "upload_link" or "handoff"')
     k = (kind or "").lower()
     if k in ("document", "doc", "word"):
         from app.routes.make import make_document
@@ -603,6 +610,26 @@ async def files(
             write_meta(res["file_id"], label=label)
             res["label"] = res["name"] = label
     return res
+
+
+async def _handoff(file_id: Optional[str], code: Optional[str]) -> dict:
+    """files(action="handoff"): Generáladapter „Kézfogás” (app/handoff.py) — rövid kód + cím a fájlra, vagy az állapota."""
+    from app import handoff, tenancy
+    if not handoff.enabled():
+        raise ValueError("Showing files with a code isn't switched on on this server.")
+    if code and handoff.normalize_code(code):
+        try:
+            return await handoff.status(code, tenancy.current_user_id())
+        except LookupError as e:
+            raise ValueError(str(e)) from None
+    if not file_id:
+        raise ValueError('handoff needs file_id (the file to show) — or query="<code>" to see how it went.')
+    try:
+        res = await handoff.create(file_id, via="mcp")
+    except FileNotFoundError:
+        raise ValueError(f"file_id {file_id} is not one of this person's files — files(action=\"list\") finds it.") from None
+    return {**res, "note": f"On the other screen: open {res['url']} — or go to {handoff.base_url()} and type "
+                           f"{res['code_pretty']}. Works for {res['expires_in_s'] // 60} minutes."}
 
 
 async def _upload_link(filename: Optional[str], version_of: Optional[str]) -> dict:

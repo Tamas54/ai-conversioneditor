@@ -409,6 +409,58 @@ CREATE TABLE IF NOT EXISTS preview_cycles (
     period          integer NOT NULL,
     created_at      timestamptz DEFAULT now()
 );
+-- ---- Generáladapter „Kézfogás” (11-29, F0), additív: munkamenet rövid kóddal + a kézfogás-napló (app/handoff.py) ----
+-- handoff_sessions: egy fájl egy rövid kódon (6 jel); owner = a feladó, workspace = akinek a munkaterületén a fájl van.
+-- handoff_log: minden kézfogásról egy sor (a létrehozáskor egy „waiting” sor, minden megnyitás a sajátját kapja):
+-- forrás, a túloldal felmérése, a választott megjelenítés, idő az első képig, kimenet. Az elakadt és a hiányzó élű
+-- eset (outcome stuck / missing_edge) a fájl-azonosítóval és a felméréssel együtt marad: ebből lesz a próbaeset.
+CREATE TABLE IF NOT EXISTS handoff_sessions (
+    id              text PRIMARY KEY,
+    code            text NOT NULL UNIQUE,
+    owner_id        text NOT NULL,
+    workspace_id    text NOT NULL,
+    file_id         text NOT NULL,
+    label           text,
+    source_ext      text NOT NULL,
+    source_kind     text NOT NULL,
+    source_bytes    bigint,
+    via             text NOT NULL,
+    state           text NOT NULL DEFAULT 'waiting',
+    needs_approval  boolean NOT NULL DEFAULT false,
+    created_at      timestamptz NOT NULL DEFAULT now(),
+    expires_at      timestamptz NOT NULL,
+    opened_at       timestamptz,
+    ended_at        timestamptz
+);
+CREATE INDEX IF NOT EXISTS handoff_sessions_owner_idx ON handoff_sessions (owner_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS handoff_log (
+    id              bigserial PRIMARY KEY,
+    session_id      text NOT NULL,
+    owner_id        text NOT NULL,
+    workspace_id    text NOT NULL,
+    file_id         text NOT NULL,
+    source_ext      text,
+    source_kind     text,
+    source_bytes    bigint,
+    viewer          text,
+    ua              text,
+    device          jsonb,
+    probe           jsonb,
+    caps            text[],
+    ladder          text[],
+    rendition       text,
+    rung            integer,
+    t_first_image_ms     integer,
+    t_first_image_srv_ms integer,
+    outcome         text NOT NULL DEFAULT 'waiting',
+    verdict         text,
+    error           text,
+    created_at      timestamptz NOT NULL DEFAULT now(),
+    opened_at       timestamptz,
+    updated_at      timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS handoff_log_session_idx ON handoff_log (session_id, id);
+CREATE INDEX IF NOT EXISTS handoff_log_cases_idx ON handoff_log (outcome, created_at DESC) WHERE outcome IN ('stuck', 'missing_edge');
 """
 
 _pool = None

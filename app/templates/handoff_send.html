@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Show on another screen — __PRODUCT__</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#1E4436">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Instrument+Sans:wght@400;600&family=JetBrains+Mono:wght@600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="__CSS__">
+<!-- Kézfogás — a feladó lapja (app/routes/handoff.py): fájl be → rövid kód, cím, QR → ki nyitotta meg, mit kapott. -->
+<style>
+.hand { width: min(460px, 100%); }
+.hand h1 { margin-bottom: 8px; }
+.hand .lead { margin: 0 0 18px; }
+.drop { display: grid; place-items: center; gap: 6px; border: 2px dashed var(--rule); border-radius: var(--radius);
+  padding: 34px 16px; text-align: center; cursor: pointer; background: var(--paper-2); }
+.drop:hover, .drop.over { border-color: var(--signal); }
+.drop b { font-size: 16px; }
+.drop input { position: absolute; opacity: 0; pointer-events: none; width: 1px; }
+.where { margin: 0 0 2px; text-align: center; }
+.url { font: 600 17px/1.3 var(--f-mono); text-align: center; word-break: break-all; margin: 0; }
+.code { font: 800 46px/1 var(--f-mono); letter-spacing: .14em; text-align: center; margin: 10px 0 2px; color: var(--ink); }
+.qr { display: block; width: 188px; height: 188px; margin: 14px auto 6px; background: #fff; border-radius: 10px; padding: 6px; }
+.meta { text-align: center; margin: 0; }
+.status { border-top: 1px solid var(--rule); margin-top: 18px; padding-top: 14px; }
+.status h2 { font: 600 13px/1 var(--f-body); text-transform: uppercase; letter-spacing: .06em; color: var(--graphite); margin: 0 0 10px; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--graphite); margin-right: 8px; }
+.dot.live { background: var(--ok); }
+.dot.warn { background: var(--signal); }
+.viewer { padding: 9px 0; border-bottom: 1px solid var(--rule); }
+.viewer:last-child { border-bottom: 0; }
+.viewer b { display: block; color: var(--ink); }
+.row { display: flex; gap: 10px; margin-top: 16px; }
+.row .btn { flex: 1; justify-content: center; }
+.ladder { font-size: 13px; }
+</style>
+</head>
+<body class="auth">
+<main class="auth-card hand">
+  <a class="back" href="/app">← Back</a>
+  <a class="brand" href="/app">__PRODUCT__</a>
+  <h1>Show on another screen</h1>
+
+  <section id="pick">
+    <p class="muted lead">Drop in a file. The other screen opens a short address and it shows — nothing to install, no cable.</p>
+    <label class="drop" id="drop">
+      <b>Choose a file</b>
+      <span class="muted small">Presentation, document, PDF or picture</span>
+      <input type="file" id="file">
+    </label>
+    <p class="error" id="err" hidden></p>
+  </section>
+
+  <section id="busy" hidden><p class="muted" id="busy-msg">Getting it ready…</p></section>
+
+  <section id="ready" hidden>
+    <p class="muted small where">On the other screen, open</p>
+    <p class="url" id="url"></p>
+    <p class="muted small where" style="margin-top:12px">and type the code</p>
+    <p class="code" id="code" aria-live="polite"></p>
+    <p class="muted small where" style="margin-top:10px">— or scan it with a phone</p>
+    <img class="qr" id="qr" alt="QR code: opens the file directly">
+    <p class="muted small meta" id="meta"></p>
+    <div class="status">
+      <h2>Other screen</h2>
+      <div id="viewers"><p class="muted" style="margin:0"><span class="dot"></span>Waiting for it to open…</p></div>
+      <p class="muted small ladder" id="prepared"></p>
+    </div>
+    <div class="row">
+      <button class="btn" type="button" id="copy">Copy link</button>
+      <button class="btn" type="button" id="end">End</button>
+    </div>
+  </section>
+</main>
+<script>
+const FILE_ID = __FILE_ID__;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const OUTCOME = { ok: "showing", ladder_down: "showing (simpler version)", missing_edge: "can only download it",
+                  stuck: "didn't show", opened: "opening", waiting: "" };
+let S = null, timer = null;
+
+async function api(url, opt = {}) {
+  const r = await fetch(url, { credentials: "same-origin", ...opt,
+    headers: opt.body && !(opt.body instanceof FormData) ? { "Content-Type": "application/json" } : {} });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.detail || r.statusText);
+  return d;
+}
+function step(id) { for (const s of ["pick", "busy", "ready"]) $("#" + s).hidden = s !== id; }
+function fail(msg) { step("pick"); $("#err").textContent = msg; $("#err").hidden = false; }
+
+async function start(fid) {
+  step("busy");
+  try { S = await api("/api/handoff", { method: "POST", body: JSON.stringify({ file_id: fid }) }); }
+  catch (e) { return fail(e.message); }
+  $("#url").textContent = S.entry_url.replace(/^https?:\/\//, "");
+  $("#code").textContent = S.code_pretty;
+  $("#qr").src = S.qr_url.replace(/^https?:\/\/[^/]+/, "");
+  step("ready");
+  meta();
+  poll();
+}
+function meta() {
+  const m = Math.max(0, Math.round(S.expires_in_s / 60));
+  const left = m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+  $("#meta").textContent = `${(S.label || "").replace(/_/g, " ")} · ends in ${left}`;
+}
+async function poll() {
+  clearTimeout(timer);
+  try {
+    const d = await api(`/api/handoff/${S.code}`);
+    S = { ...S, ...d };
+    meta();
+    if (d.viewers.length) {
+      $("#viewers").innerHTML = d.viewers.map(v => {
+        const t = v.t_first_image_ms != null ? ` · first picture in ${(v.t_first_image_ms / 1000).toFixed(1)} s` : "";
+        const cls = v.outcome === "stuck" ? "warn" : (v.outcome === "opened" ? "" : "live");
+        return `<div class="viewer"><span class="dot ${cls}"></span><b style="display:inline">Opened: ${esc(v.device)}</b>
+          <div class="muted small">${esc(v.rendition_label || "")}${v.rendition_label ? " — " : ""}${esc(OUTCOME[v.outcome] || v.outcome)}${t}${v.javascript ? "" : " · without JavaScript"}</div></div>`;
+      }).join("");
+    }
+    const p = d.prepared || {};
+    const bits = [];
+    if (p.pages === "ready") bits.push(`${p.pages_n} ${S.kind === "presentation" ? "slides" : "pages"} ready`);
+    if (p.pdf === "ready") bits.push("PDF ready");
+    if (p.image === "ready") bits.push("picture ready");
+    if (p.pages === "error" || p.pdf === "error") bits.push("some versions couldn't be made — the next one on the list is used");
+    $("#prepared").textContent = bits.length ? bits.join(" · ") : "Preparing…";
+    if (d.state === "ended" || d.state === "expired") {
+      $("#viewers").insertAdjacentHTML("beforeend", `<p class="muted">This code has ${d.state === "ended" ? "ended" : "expired"}.</p>`);
+      return;
+    }
+  } catch (e) { /* hálózati csuklás: a következő körben újra */ }
+  timer = setTimeout(poll, 2000);
+}
+
+$("#file").addEventListener("change", async e => {
+  const f = e.target.files[0]; if (!f) return;
+  step("busy"); $("#busy-msg").textContent = `Uploading ${f.name}…`;
+  const fd = new FormData(); fd.append("file", f);
+  try { const r = await api("/api/upload", { method: "POST", body: fd }); start(r.file_id); }
+  catch (err) { fail(err.message); }
+});
+const drop = $("#drop");
+drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over");
+  if (e.dataTransfer.files[0]) { const dt = new DataTransfer(); dt.items.add(e.dataTransfer.files[0]); $("#file").files = dt.files;
+    $("#file").dispatchEvent(new Event("change")); } });
+$("#copy").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(S.url); $("#copy").textContent = "Copied"; } catch { $("#copy").textContent = S.url; }
+  setTimeout(() => $("#copy").textContent = "Copy link", 1600);
+});
+$("#end").addEventListener("click", async () => {
+  try { await api(`/api/handoff/${S.code}`, { method: "DELETE" }); } catch (e) { /* már vége */ }
+  clearTimeout(timer); $("#code").textContent = "—"; $("#viewers").innerHTML = '<p class="muted">Ended. The other screen shows nothing any more.</p>';
+});
+if (FILE_ID) start(FILE_ID);
+</script>
+</body>
+</html>

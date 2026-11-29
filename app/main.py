@@ -155,6 +155,8 @@ from app.routes import formkit_web  # noqa: E402  (aláírások, adatprofil — 
 app.include_router(formkit_web.router)
 from app.routes import share as share_routes  # noqa: E402  (megosztás: meghívás, link, megosztva velem, ütközés)
 app.include_router(share_routes.router)
+from app.routes import handoff as handoff_routes  # noqa: E402  (Generáladapter „Kézfogás”: rövid kód, fogadóoldal)
+app.include_router(handoff_routes.router)
 from app.routes import live_layers as _live_layers_routes; app.include_router(_live_layers_routes.router)  # noqa: E402,E702  (élő előnézet L2: réteg-klipek)
 from app.routes import live_captions as live_captions_routes; app.include_router(live_captions_routes.router)  # noqa: E402,E702  (élő előnézet: felirat — L3)
 from app.routes import live as live_routes; app.include_router(live_routes.router)  # noqa: E402,E702  (élő előnézet, L1)
@@ -185,7 +187,7 @@ class _PageGZip:
     """Gzip csak a lapokra és a statikus CSS/JS-re (Core Web Vitals: az /app ~225 KB → ~50 KB). Letöltés, MCP, API,
     SSE és szerkesztő-erőforrás NEM megy át rajta: ott a Range-kérés, a folyam és a CPU fontosabb."""
 
-    _SKIP = ("/files/", "/mcp", "/api/", "/v1/", "/editor/", "/preview/", "/dashboard")
+    _SKIP = ("/files/", "/mcp", "/api/", "/v1/", "/editor/", "/preview/", "/dashboard", "/h/")   # /h/: kézfogás (képek, PDF-tartomány)
 
     def __init__(self, inner):
         from starlette.middleware.gzip import GZipMiddleware
