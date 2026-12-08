@@ -40,6 +40,7 @@ _PUBLIC_PREFIXES = ("/health", "/login", "/signup", "/logout", "/files/", "/favi
                     "/.well-known/", "/oauth/",
                     "/llms-full.txt", "/sitemap-index.xml", "/sitemaps/", "/v1/openapi.json", "/v1/catalog", "/v1/upload/",
                     "/upload-link/",                     # egyszer használatos, aláírt feltöltési link (app/upload_links.py)
+                    "/h/",                               # kézfogás: a fogadóoldal (app/handoff.py — a kód a kulcs, korlátozva)
                     "/api/units/", "/api/timezones/", "/indexnow-", "/api/catalog")      # OAuth az MCP-hez (app/oauth.py) — a belépést maga kéri
 
 # A szakasz-előnézet HLS-listái, -szakaszai és állapota (app/tools/preview_serve.py): mint a /files/, a link maga aláírt
@@ -174,7 +175,7 @@ def _limited(store: dict, ip: str, limit: int, window: int) -> bool:
 
 async def auth_middleware(request: Request, call_next):
     path = request.url.path
-    if path.startswith(_PUBLIC_PREFIXES) or (request.method == "GET" and _SIGNED_PREVIEW.match(path)):
+    if path.startswith(_PUBLIC_PREFIXES) or path == "/h" or (request.method == "GET" and _SIGNED_PREVIEW.match(path)):
         return await call_next(request)
     if request.method in ("GET", "HEAD", "POST") and _SIGNED_LIVE_LAYERS.match(path):    # (a végpont ellenőrzi az aláírást)
         return await call_next(request)
@@ -438,6 +439,7 @@ async def api_account(request: Request) -> dict:
         "ocr_max_pages": 1000 if uid == tenancy.ADMIN_ID else settings.OCR_MAX_PAGES,
         "keys": await db.api_key_list(uid) if db.enabled() and not guest else [],
         "sharing": _sharing_on() and not guest,
+        "handoff": _handoff_on() and not guest,
         "mcp_url": f"{base}/mcp", "product": settings.PRODUCT_NAME,
     }
 
@@ -445,6 +447,11 @@ async def api_account(request: Request) -> dict:
 def _sharing_on() -> bool:
     from app import sharing
     return sharing.enabled()
+
+
+def _handoff_on() -> bool:
+    from app import handoff
+    return handoff.enabled()
 
 
 def _ai_video_on(uid: str) -> bool:

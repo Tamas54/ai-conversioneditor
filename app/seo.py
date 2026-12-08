@@ -218,6 +218,7 @@ Disallow: /app/files
 Disallow: /app/connect
 Disallow: /api/
 Disallow: /files/
+Disallow: /h/
 Disallow: /preview/
 Disallow: /editor/
 Disallow: /mcp
